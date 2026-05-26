@@ -1,0 +1,940 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>V8 发动机 - 旗舰精修交互模拟器</title>
+    <style>
+    :root{
+      --bg:#05060a;
+      --panel:#0e121dcc;
+      --panel2:#121826;
+      --line:rgba(151,166,195,.18);
+      --line2:rgba(255,255,255,.07);
+      --text:#cbd3e2;
+      --muted:#7d879a;
+      --bright:#f5f7fb;
+      --red:#e83b46;
+      --red2:#ff6b55;
+      --amber:#f3a622;
+      --blue:#4aa3ff;
+      --green:#22c985;
+      --shadow:0 24px 68px rgba(0,0,0,.42);
+      --radius:24px;
+    }
+    *{box-sizing:border-box;margin:0;padding:0}
+    html,body{min-height:100%}
+    body{
+      min-height:100vh;
+      color:var(--text);
+      font-family:"PingFang SC","Microsoft YaHei","Segoe UI",Arial,sans-serif;
+      user-select:none;
+      overflow-x:hidden;
+      background:
+        radial-gradient(circle at 18% 8%,rgba(232,59,70,.15),transparent 30%),
+        radial-gradient(circle at 82% 22%,rgba(74,163,255,.12),transparent 34%),
+        radial-gradient(circle at 50% 110%,rgba(243,166,34,.08),transparent 42%),
+        linear-gradient(135deg,#04050a,#090c14 46%,#05060a);
+    }
+    body::before{
+      content:"";
+      position:fixed;
+      inset:0;
+      pointer-events:none;
+      opacity:.34;
+      background-image:
+        linear-gradient(rgba(255,255,255,.018) 1px,transparent 1px),
+        linear-gradient(90deg,rgba(255,255,255,.018) 1px,transparent 1px);
+      background-size:44px 44px;
+      mask-image:radial-gradient(circle at 50% 48%,#000 0%,transparent 76%);
+    }
+    .dashboard{
+      width:min(1480px,100%);
+      min-height:100vh;
+      margin:0 auto;
+      padding:18px;
+      display:grid;
+      grid-template-rows:auto minmax(0,1fr) auto;
+      gap:16px;
+    }
+    .glass{
+      background:linear-gradient(180deg,rgba(16,21,33,.94),rgba(8,12,20,.88));
+      border:1px solid var(--line);
+      box-shadow:var(--shadow),inset 0 1px 0 rgba(255,255,255,.06);
+      backdrop-filter:blur(16px);
+    }
+    .header{
+      border-radius:var(--radius);
+      padding:16px 22px;
+      display:grid;
+      grid-template-columns:minmax(0,1fr) auto;
+      gap:20px;
+      align-items:center;
+    }
+    .brand{
+      display:grid;
+      grid-template-columns:auto minmax(0,1fr);
+      gap:18px;
+      align-items:center;
+      min-width:0;
+    }
+    .v8-mark{
+      position:relative;
+      width:86px;
+      height:58px;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      font-size:2.45rem;
+      line-height:1;
+      font-weight:950;
+      letter-spacing:2px;
+      border-radius:18px;
+      background:linear-gradient(145deg,rgba(255,255,255,.08),rgba(255,255,255,.02));
+      border:1px solid rgba(255,255,255,.08);
+      color:#fff;
+      text-shadow:0 0 22px rgba(232,59,70,.5);
+    }
+    .v8-mark::after{
+      content:"机械增压";
+      position:absolute;
+      left:50%;
+      bottom:5px;
+      transform:translateX(-50%);
+      white-space:nowrap;
+      font-size:.62rem;
+      letter-spacing:1.4px;
+      color:#9aa4b7;
+      font-weight:700;
+      text-shadow:none;
+    }
+    .title-block{min-width:0}
+    .title-block h1{
+      font-size:1.12rem;
+      color:var(--bright);
+      font-weight:850;
+      letter-spacing:.8px;
+      line-height:1.35;
+      white-space:nowrap;
+      overflow:hidden;
+      text-overflow:ellipsis;
+    }
+    .title-block p{
+      font-size:.78rem;
+      color:var(--muted);
+      letter-spacing:.6px;
+      margin-top:5px;
+      line-height:1.55;
+    }
+    .status{
+      min-width:118px;
+      height:42px;
+      padding:0 14px;
+      border-radius:999px;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      gap:10px;
+      background:rgba(255,255,255,.035);
+      border:1px solid var(--line2);
+      font-size:.8rem;
+      color:var(--muted);
+      white-space:nowrap;
+    }
+    .dot{width:10px;height:10px;border-radius:50%;background:#4c5362;box-shadow:0 0 0 7px rgba(255,255,255,.03)}
+    .dot.running{background:var(--green);box-shadow:0 0 18px var(--green),0 0 0 8px rgba(34,201,133,.08);animation:pulse .65s infinite alternate}
+    .dot.starting{background:var(--amber);box-shadow:0 0 18px var(--amber),0 0 0 8px rgba(243,166,34,.08);animation:pulse .26s infinite alternate}
+    .status-text.running{color:var(--green)}
+    .status-text.starting{color:var(--amber)}
+    @keyframes pulse{to{transform:scale(1.18);filter:brightness(1.25)}}
+
+    .main{
+      display:grid;
+      grid-template-columns:300px minmax(560px,1fr) 306px;
+      gap:16px;
+      min-height:0;
+    }
+    .stack{display:grid;grid-auto-rows:max-content;gap:14px;min-width:0}
+    .card{
+      border-radius:var(--radius);
+      padding:16px;
+      position:relative;
+      overflow:hidden;
+      min-width:0;
+    }
+    .card::before{
+      content:"";
+      position:absolute;
+      inset:0;
+      background:linear-gradient(135deg,rgba(255,255,255,.07),transparent 24%,transparent 72%,rgba(255,255,255,.03));
+      pointer-events:none;
+    }
+    .card-title{
+      min-height:22px;
+      display:grid;
+      grid-template-columns:minmax(0,1fr) auto;
+      gap:10px;
+      align-items:center;
+      margin-bottom:12px;
+      color:#8a95aa;
+      font-size:.76rem;
+      letter-spacing:.8px;
+      line-height:1.35;
+      white-space:nowrap;
+    }
+    .card-title span:first-child{color:#dbe2ef;font-weight:750}
+    .card-title span:last-child{font-size:.68rem;color:#7c879c}
+    canvas{display:block}
+    .gauge-card{display:grid;justify-items:center;gap:4px}
+    .gauge-card canvas{width:100%;max-width:246px;height:auto}
+    .small-gauge canvas{max-width:238px}
+    .readout{
+      min-height:38px;
+      font-variant-numeric:tabular-nums;
+      font-size:1.85rem;
+      font-weight:850;
+      line-height:1.1;
+      color:var(--bright);
+      text-align:center;
+    }
+    .unit{font-size:.72rem;color:var(--muted);letter-spacing:.8px;line-height:1.5;text-align:center}
+
+    .engine-stage{
+      border-radius:28px;
+      padding:12px;
+      min-height:540px;
+      display:grid;
+      place-items:center;
+      position:relative;
+      overflow:hidden;
+      min-width:0;
+    }
+    .engine-stage::after{
+      content:"";
+      position:absolute;
+      inset:12px;
+      border-radius:22px;
+      border:1px solid rgba(255,255,255,.055);
+      pointer-events:none;
+      background:radial-gradient(circle at 50% 52%,rgba(255,255,255,.045),transparent 38%);
+    }
+    #engineCanvas{
+      width:100%;
+      height:auto;
+      max-height:590px;
+      position:relative;
+      z-index:1;
+      filter:drop-shadow(0 34px 42px rgba(0,0,0,.36));
+    }
+
+    .spec-grid{display:grid;gap:10px}
+    .spec-row{
+      display:grid;
+      grid-template-columns:minmax(72px,1fr) minmax(70px,auto) minmax(42px,auto);
+      gap:8px;
+      align-items:baseline;
+      padding:9px 0;
+      border-bottom:1px solid rgba(255,255,255,.055);
+      min-width:0;
+    }
+    .spec-label{font-size:.74rem;color:#8a95aa;letter-spacing:.7px;white-space:nowrap}
+    .spec-value{font-variant-numeric:tabular-nums;color:var(--bright);font-size:1.18rem;font-weight:780;text-align:right;white-space:nowrap}
+    .spec-value.warn{color:var(--amber)}
+    .spec-value.danger{color:var(--red);animation:blink .48s infinite alternate}
+    .spec-unit{font-size:.66rem;color:#69748a;letter-spacing:.3px;white-space:nowrap;text-align:left}
+    @keyframes blink{to{opacity:.52}}
+    .bar{height:8px;background:#151a25;border-radius:99px;overflow:hidden;box-shadow:inset 0 1px 3px rgba(0,0,0,.6)}
+    .bar span{display:block;height:100%;width:0%;border-radius:99px;transition:width .14s ease-out}
+    .bar .power{background:linear-gradient(90deg,#2563eb,#74c0ff);box-shadow:0 0 16px rgba(74,163,255,.38)}
+    .bar .torque{background:linear-gradient(90deg,#d97706,#ffd166);box-shadow:0 0 16px rgba(243,166,34,.34)}
+
+    .diagnostics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+    .chip{
+      min-height:62px;
+      padding:10px;
+      border-radius:16px;
+      background:rgba(255,255,255,.035);
+      border:1px solid rgba(255,255,255,.055);
+      display:grid;
+      align-content:center;
+      gap:5px;
+      min-width:0;
+    }
+    .chip b{display:block;font-size:.68rem;color:#8390a4;letter-spacing:.7px;line-height:1.2;white-space:nowrap;font-weight:650}
+    .chip span{display:block;font-variant-numeric:tabular-nums;color:#e8edf6;font-size:.98rem;font-weight:760;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+    .toggle{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    .toggle button{
+      min-height:38px;
+      border:1px solid rgba(255,255,255,.1);
+      background:rgba(255,255,255,.04);
+      color:#94a0b6;
+      border-radius:14px;
+      padding:8px 10px;
+      cursor:pointer;
+      font-size:.76rem;
+      letter-spacing:.4px;
+      white-space:nowrap;
+    }
+    .toggle button.active{color:#fff;border-color:rgba(232,59,70,.52);background:rgba(232,59,70,.16)}
+    .hint{
+      color:#768197;
+      font-size:.72rem;
+      letter-spacing:.35px;
+      line-height:1.75;
+    }
+    .mode-note{margin-top:12px;padding-top:12px;border-top:1px solid var(--line2)}
+
+    .control{
+      border-radius:var(--radius);
+      padding:16px 20px;
+      display:grid;
+      grid-template-columns:auto auto auto auto minmax(260px,1fr) minmax(220px,.55fr) minmax(260px,auto);
+      gap:16px;
+      align-items:center;
+    }
+    .btn{
+      min-width:112px;
+      height:46px;
+      padding:0 24px;
+      border:0;
+      border-radius:999px;
+      cursor:pointer;
+      font-weight:850;
+      letter-spacing:.8px;
+      transition:transform .16s,box-shadow .2s,opacity .2s;
+      white-space:nowrap;
+      font-family:inherit;
+    }
+    .btn:active{transform:scale(.96)}
+    .btn:disabled{opacity:.38;cursor:not-allowed;transform:none}
+    .start{color:#03110b;background:linear-gradient(135deg,#34f0a2,#14b979);box-shadow:0 10px 30px rgba(34,201,133,.28)}
+    .stop{color:#fff;background:linear-gradient(135deg,#ff6b55,#d92032);box-shadow:0 10px 30px rgba(232,59,70,.28)}
+    .event-btn{color:#fff;background:linear-gradient(135deg,#2a3141,#121722);border:1px solid rgba(255,255,255,.1);box-shadow:0 10px 26px rgba(0,0,0,.28)}
+    .event-btn.explode{background:linear-gradient(135deg,#ff9f43,#e83b46);box-shadow:0 10px 30px rgba(232,59,70,.24)}
+    .event-btn.fault{background:linear-gradient(135deg,#4aa3ff,#29364c);box-shadow:0 10px 30px rgba(74,163,255,.2)}
+    .throttle{display:grid;gap:8px;min-width:0}
+    .throttle-label{display:flex;justify-content:space-between;gap:12px;color:#8792a7;font-size:.74rem;letter-spacing:.6px;line-height:1.4;white-space:nowrap}
+    .slider{appearance:none;-webkit-appearance:none;width:100%;height:12px;border-radius:99px;background:linear-gradient(90deg,#171b26,#273247 28%,#f3a622 70%,#e83b46);outline:0;box-shadow:inset 0 2px 5px rgba(0,0,0,.55)}
+    .slider::-webkit-slider-thumb{-webkit-appearance:none;width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 35% 32%,#fff,#cfd5df 45%,#6f7787);border:3px solid #ff6b55;box-shadow:0 0 0 6px rgba(232,59,70,.12),0 8px 22px rgba(0,0,0,.45);cursor:pointer}
+    .meta-line{
+      min-height:46px;
+      padding:0 14px;
+      border-radius:16px;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      text-align:center;
+      background:rgba(255,255,255,.032);
+      border:1px solid var(--line2);
+    }
+
+
+    .audio-control{
+      min-height:46px;
+      padding:8px 12px;
+      border-radius:16px;
+      display:grid;
+      grid-template-columns:auto minmax(120px,1fr) auto;
+      gap:10px;
+      align-items:center;
+      background:rgba(255,255,255,.032);
+      border:1px solid var(--line2);
+      min-width:0;
+    }
+    .audio-btn{
+      height:32px;
+      min-width:74px;
+      padding:0 12px;
+      border-radius:999px;
+      border:1px solid rgba(255,255,255,.12);
+      background:rgba(255,255,255,.055);
+      color:#d8dfeb;
+      font-family:inherit;
+      font-size:.72rem;
+      font-weight:760;
+      cursor:pointer;
+      white-space:nowrap;
+    }
+    .audio-btn.on{
+      border-color:rgba(34,201,133,.46);
+      background:rgba(34,201,133,.14);
+      color:#dffcf0;
+    }
+    .volume-slider{
+      appearance:none;
+      -webkit-appearance:none;
+      width:100%;
+      height:8px;
+      border-radius:999px;
+      background:linear-gradient(90deg,#202838,#4aa3ff);
+      outline:0;
+      min-width:0;
+    }
+    .volume-slider::-webkit-slider-thumb{
+      -webkit-appearance:none;
+      width:22px;
+      height:22px;
+      border-radius:50%;
+      background:linear-gradient(135deg,#fff,#aeb8c8);
+      border:2px solid #4aa3ff;
+      box-shadow:0 0 0 5px rgba(74,163,255,.12),0 6px 16px rgba(0,0,0,.36);
+      cursor:pointer;
+    }
+    .audio-value{
+      font-variant-numeric:tabular-nums;
+      font-size:.72rem;
+      color:#8894aa;
+      white-space:nowrap;
+    }
+
+    @media(max-width:1220px){
+      .main{grid-template-columns:1fr;min-height:auto}
+      .stack{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:auto}
+      .stack .card:last-child:nth-child(odd){grid-column:1/-1}
+      .engine-stage{min-height:440px;order:-1}
+      .control{grid-template-columns:1fr 1fr;align-items:stretch}
+      .throttle,.audio-control,.meta-line{grid-column:1/-1}
+    }
+    @media(max-width:680px){
+      .dashboard{padding:10px;gap:10px}
+      .header{grid-template-columns:1fr;gap:14px;padding:14px}
+      .brand{grid-template-columns:auto 1fr;gap:12px}
+      .v8-mark{width:72px;height:52px;font-size:2rem}
+      .title-block h1{font-size:.98rem;white-space:normal}
+      .title-block p{font-size:.72rem}
+      .status{justify-self:start}
+      .stack{grid-template-columns:1fr;gap:10px}
+      .card{padding:14px;border-radius:20px}
+      .engine-stage{min-height:335px;border-radius:22px}
+      .diagnostics{grid-template-columns:1fr 1fr}
+      .control{grid-template-columns:1fr;gap:12px;padding:14px}
+      .btn{width:100%}
+      .readout{font-size:1.65rem}
+    }
+    @media(max-width:420px){.diagnostics{grid-template-columns:1fr}.v8-mark{display:none}.brand{grid-template-columns:1fr}}
+  
+    /* ===== 旗舰精修布局覆盖 ===== */
+    .dashboard{width:min(1560px,100%);padding:20px;gap:18px}
+    .glass{background:linear-gradient(180deg,rgba(16,22,35,.96),rgba(8,12,20,.90));box-shadow:0 28px 72px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.06)}
+    .header{padding:18px 24px;border-radius:28px}
+    .brand{gap:20px}
+    .title-block h1{font-size:1.24rem;letter-spacing:.6px}
+    .title-block p{font-size:.79rem;letter-spacing:.4px;color:#8793a9}
+    .status{min-width:140px;justify-self:end;padding:10px 14px;border-radius:999px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.06)}
+    .main{grid-template-columns:minmax(280px,320px) minmax(680px,1fr) minmax(280px,320px);gap:18px;align-items:start}
+    .stack{gap:16px}
+    .card{padding:18px;border-radius:26px}
+    .card-title{margin-bottom:14px;font-size:.78rem;letter-spacing:.9px}
+    .gauge-card{padding-top:18px;padding-bottom:18px}
+    .readout{font-size:1.95rem}
+    .engine-stage{min-height:590px;padding:18px;border-radius:30px;background:
+      radial-gradient(circle at 50% 0%,rgba(255,255,255,.06),transparent 28%),
+      radial-gradient(circle at 50% 55%,rgba(74,163,255,.06),transparent 34%),
+      linear-gradient(180deg,rgba(12,16,24,.98),rgba(6,9,15,.94));
+      box-shadow:0 34px 80px rgba(0,0,0,.44), inset 0 1px 0 rgba(255,255,255,.06), inset 0 0 0 1px rgba(255,255,255,.02)}
+    .engine-stage::before{content:"";position:absolute;inset:18px 18px auto;border-radius:22px;height:78px;background:linear-gradient(180deg,rgba(255,255,255,.04),rgba(255,255,255,0));pointer-events:none;z-index:0}
+    .engine-stage::after{inset:16px;border-radius:24px;border-color:rgba(255,255,255,.06);background:radial-gradient(circle at 50% 52%,rgba(255,255,255,.04),transparent 42%)}
+    #engineCanvas{max-height:650px;filter:drop-shadow(0 36px 52px rgba(0,0,0,.42))}
+    .spec-row{padding:10px 0}
+    .spec-value{font-size:1.24rem}
+    .diagnostics{gap:10px}
+    .chip{min-height:54px;padding:10px 12px;border-radius:16px;background:rgba(255,255,255,.028);border:1px solid rgba(255,255,255,.05)}
+    .toggle{padding:6px;border-radius:16px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.05)}
+    .toggle button{min-height:44px;border-radius:12px}
+    .control{padding:18px 22px;border-radius:28px;grid-template-columns:auto auto auto auto minmax(280px,1fr) minmax(230px,.7fr) minmax(250px,.95fr);gap:18px}
+    .btn{height:48px;min-width:118px}
+    .throttle,.audio-control{min-height:62px;padding:8px 0}
+    .meta-line{justify-self:end;text-align:right;line-height:1.55;max-width:300px}
+    @media(max-width:1220px){
+      .main{grid-template-columns:1fr;gap:16px}
+      .stack{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:auto}
+      .stack .card:last-child:nth-child(odd){grid-column:1/-1}
+      .engine-stage{order:-1;min-height:470px}
+      .control{grid-template-columns:1fr 1fr;align-items:stretch}
+      .throttle,.audio-control,.meta-line{grid-column:1/-1}
+      .meta-line{justify-self:start;text-align:left;max-width:none}
+    }
+    @media(max-width:680px){
+      .dashboard{padding:10px;gap:10px}
+      .header{padding:14px 15px;border-radius:22px}
+      .brand{gap:12px}
+      .main{gap:10px}
+      .stack{grid-template-columns:1fr;gap:10px}
+      .card{padding:14px;border-radius:20px}
+      .engine-stage{min-height:350px;padding:10px;border-radius:22px}
+      #engineCanvas{max-height:420px}
+      .control{grid-template-columns:1fr;gap:12px;padding:14px}
+      .btn{width:100%}
+      .status{justify-self:start}
+      .meta-line{text-align:left}
+    }
+
+  </style>
+</head>
+<body>
+  <div class="dashboard">
+    <header class="header glass">
+      <div class="brand">
+        <div class="v8-mark">V8</div>
+        <div class="title-block">
+          <h1>V8 发动机旗舰精修交互模拟器</h1>
+          <p>90° 十字曲轴 · 八缸燃烧循环 · 高精度机械剖面可视化</p>
+        </div>
+      </div>
+      <div class="status"><span id="statusText" class="status-text">待机中</span><i id="statusDot" class="dot"></i></div>
+    </header>
+
+    <main class="main">
+      <section class="stack">
+        <div class="card glass gauge-card">
+          <div class="card-title"><span>转速表</span><span>×1000 转/分</span></div>
+          <canvas id="tachCanvas" width="260" height="260"></canvas>
+          <div id="rpmDisplay" class="readout">0</div>
+          <div class="unit">发动机转速</div>
+        </div>
+        <div class="card glass gauge-card small-gauge">
+          <div class="card-title"><span>热负载</span><span>冷却液温度</span></div>
+          <canvas id="tempCanvas" width="250" height="150"></canvas>
+          <div id="tempDisplay" class="readout">25°C</div>
+          <div class="unit">工作温度</div>
+        </div>
+      </section>
+
+      <section id="enginePanel" class="engine-stage glass">
+        <canvas id="engineCanvas"></canvas>
+      </section>
+
+      <section class="stack">
+        <div class="card glass">
+          <div class="card-title"><span>动力输出</span><span>实时测功</span></div>
+          <div class="spec-grid">
+            <div class="spec-row"><span class="spec-label">功率</span><span id="powerVal" class="spec-value">0</span><span class="spec-unit">马力</span></div>
+            <div class="bar"><span id="powerBar" class="power"></span></div>
+            <div class="spec-row"><span class="spec-label">扭矩</span><span id="torqueVal" class="spec-value">0</span><span class="spec-unit">牛·米</span></div>
+            <div class="bar"><span id="torqueBar" class="torque"></span></div>
+          </div>
+        </div>
+
+        <div class="card glass">
+          <div class="card-title"><span>实时数据</span><span>电控单元</span></div>
+          <div class="diagnostics">
+            <div class="chip"><b>油压</b><span id="oilVal">0.0 巴</span></div>
+            <div class="chip"><b>油门</b><span id="throttleVal">15%</span></div>
+            <div class="chip"><b>空燃比</b><span id="afrVal">14.7</span></div>
+            <div class="chip"><b>增压</b><span id="boostVal">0.0 磅/英寸²</span></div>
+            <div class="chip"><b>曲轴角度</b><span id="crankAngle">0°</span></div>
+            <div class="chip"><b>点火次数</b><span id="fireCount">0</span></div>
+          </div>
+        </div>
+
+        <div class="card glass">
+          <div class="card-title"><span>显示模式</span><span>渲染方式</span></div>
+          <div class="toggle">
+            <button id="modeReal" class="active">真实剖面</button>
+            <button id="modeGhost">透视线框</button>
+          </div>
+          <p class="hint mode-note">快捷键：S 启动，X 停止，方向键调节油门，B 爆炸动画，F 故障动画。高转速会触发震动、排气脉冲和红线报警。</p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="control glass">
+      <button id="btnStart" class="btn start">▶ 启动</button>
+      <button id="btnStop" class="btn stop" disabled>■ 停止</button>
+      <button id="btnExplosion" class="btn event-btn explode" type="button">爆炸动画</button>
+      <button id="btnFault" class="btn event-btn fault" type="button">故障动画</button>
+      <div class="throttle">
+        <div class="throttle-label"><span>油门踏板</span><span id="throttlePercent">15%</span></div>
+        <input id="throttleSlider" class="slider" type="range" min="0" max="100" step="1" value="15" />
+      </div>
+      <div class="audio-control">
+        <button id="btnAudio" class="audio-btn" type="button">声音 开</button>
+        <input id="volumeSlider" class="volume-slider" type="range" min="0" max="100" step="1" value="55" aria-label="声音音量" />
+        <span id="volumePercent" class="audio-value">55%</span>
+      </div>
+      <div class="hint meta-line">怠速 780 转/分 · 峰值扭矩 4,200 转/分 · 红线 7,200 转/分</div>
+    </footer>
+  </div>
+<script>
+(function(){
+  'use strict';
+  const $=id=>document.getElementById(id);
+  const engineCanvas=$('engineCanvas'),ctx=engineCanvas.getContext('2d');
+  const tachCanvas=$('tachCanvas'),tach=tachCanvas.getContext('2d');
+  const tempCanvas=$('tempCanvas'),temp=tempCanvas.getContext('2d');
+  const btnStart=$('btnStart'),btnStop=$('btnStop'),btnExplosion=$('btnExplosion'),btnFault=$('btnFault'),slider=$('throttleSlider');
+  const btnAudio=$('btnAudio'),volumeSlider=$('volumeSlider'),volumePercent=$('volumePercent');
+  const statusText=$('statusText'),statusDot=$('statusDot');
+  const IDLE=780,MAX=7500,RED=7200;
+  const OFF='off',STARTING='starting',RUNNING='running',STOPPING='stopping';
+  let state=OFF,targetRPM=0,rpm=0,angle=0,tempC=25,oil=0,throttlePos=15,startT=0,stopT=0,fireTotal=0;
+  let sparks=[],puffs=[],vibration=0,ghost=false,last=performance.now();
+  let explosionT=0,explosionParticles=[],blownCylinder=-1, faultT=0,faultPhase=0;
+  const firingOrder=[0,4,3,7,1,5,2,6];
+  const bankName=['L1','L2','L3','L4','R1','R2','R3','R4'];
+  let audioCtx=null,audioReady=false,audioMuted=false,masterGain=null,engineGain=null,starterGain=null,noiseGain=null,lowOsc=null,midOsc=null,highOsc=null,rumbleOsc=null,noiseSource=null,noiseFilter=null,driveFilter=null,lastAudioRPM=0;
+  const audioNodes=[];
+  function initAudio(){
+    if(audioReady) return;
+    const AC=window.AudioContext||window.webkitAudioContext;
+    if(!AC){btnAudio.textContent='不支持声音';btnAudio.disabled=true;return;}
+    audioCtx=new AC();
+    masterGain=audioCtx.createGain();
+    engineGain=audioCtx.createGain();
+    starterGain=audioCtx.createGain();
+    noiseGain=audioCtx.createGain();
+    driveFilter=audioCtx.createBiquadFilter();
+    noiseFilter=audioCtx.createBiquadFilter();
+    const comp=audioCtx.createDynamicsCompressor();
+    masterGain.gain.value=parseInt(volumeSlider.value,10)/100*.72;
+    engineGain.gain.value=0;starterGain.gain.value=0;noiseGain.gain.value=0;
+    driveFilter.type='lowpass';driveFilter.frequency.value=620;driveFilter.Q.value=.8;
+    noiseFilter.type='bandpass';noiseFilter.frequency.value=360;noiseFilter.Q.value=.9;
+    lowOsc=audioCtx.createOscillator();midOsc=audioCtx.createOscillator();highOsc=audioCtx.createOscillator();rumbleOsc=audioCtx.createOscillator();
+    lowOsc.type='sawtooth';midOsc.type='square';highOsc.type='triangle';rumbleOsc.type='sine';
+    const lowG=audioCtx.createGain(),midG=audioCtx.createGain(),highG=audioCtx.createGain(),rumbleG=audioCtx.createGain();
+    lowG.gain.value=.34;midG.gain.value=.12;highG.gain.value=.055;rumbleG.gain.value=.18;
+    lowOsc.connect(lowG);midOsc.connect(midG);highOsc.connect(highG);rumbleOsc.connect(rumbleG);
+    lowG.connect(driveFilter);midG.connect(driveFilter);highG.connect(driveFilter);rumbleG.connect(driveFilter);
+    driveFilter.connect(engineGain);engineGain.connect(masterGain);
+    const buffer=audioCtx.createBuffer(1,audioCtx.sampleRate*2,audioCtx.sampleRate);
+    const data=buffer.getChannelData(0);
+    for(let i=0;i<data.length;i++) data[i]=(Math.random()*2-1)*.48;
+    noiseSource=audioCtx.createBufferSource();noiseSource.buffer=buffer;noiseSource.loop=true;
+    noiseSource.connect(noiseFilter);noiseFilter.connect(noiseGain);noiseGain.connect(masterGain);
+    starterGain.connect(masterGain);
+    masterGain.connect(comp);comp.connect(audioCtx.destination);
+    [lowOsc,midOsc,highOsc,rumbleOsc,noiseSource].forEach(n=>n.start());
+    audioReady=true;
+    audioNodes.push(lowOsc,midOsc,highOsc,rumbleOsc,noiseSource);
+    btnAudio.classList.toggle('on',!audioMuted);
+  }
+  function setAudioButton(){btnAudio.textContent=audioMuted?'声音 关':'声音 开';btnAudio.classList.toggle('on',!audioMuted)}
+  function resumeAudio(){initAudio();if(audioCtx&&audioCtx.state==='suspended')audioCtx.resume();}
+  function updateAudio(dt){
+    if(!audioReady||!audioCtx) return;
+    const now=audioCtx.currentTime;
+    const vol=(audioMuted?0:parseInt(volumeSlider.value,10)/100*.72);
+    masterGain.gain.setTargetAtTime(vol,now,.04);
+    const active=(state===RUNNING||state===STARTING||state===STOPPING)&&rpm>18;
+    const load=state===RUNNING?Math.max(.12,throttlePos/100):state===STARTING?.28:.08;
+    lastAudioRPM+=(rpm-lastAudioRPM)*Math.min(1,dt*10);
+    const fireHz=Math.max(18,(lastAudioRPM/60)*4);
+    lowOsc.frequency.setTargetAtTime(fireHz*.50,now,.035);
+    midOsc.frequency.setTargetAtTime(fireHz,now,.035);
+    highOsc.frequency.setTargetAtTime(fireHz*2.01,now,.035);
+    rumbleOsc.frequency.setTargetAtTime(Math.max(22,fireHz*.25),now,.05);
+    driveFilter.frequency.setTargetAtTime(260+Math.min(2600,lastAudioRPM*.28)+load*950,now,.05);
+    noiseFilter.frequency.setTargetAtTime(180+load*1200+lastAudioRPM*.05,now,.06);
+    engineGain.gain.setTargetAtTime(active?(.055+load*.18+Math.min(.18,lastAudioRPM/MAX*.16)):0,now,.07);
+    noiseGain.gain.setTargetAtTime(active?(.012+load*.06+Math.min(.035,lastAudioRPM/MAX*.04)):0,now,.08);
+  }
+  function playBurst(freq=90,dur=.09,gain=.16,type='sawtooth'){
+    if(!audioReady||!audioCtx||audioMuted) return;
+    const now=audioCtx.currentTime;
+    const o=audioCtx.createOscillator(),g=audioCtx.createGain(),f=audioCtx.createBiquadFilter();
+    o.type=type;o.frequency.setValueAtTime(freq,now);o.frequency.exponentialRampToValueAtTime(Math.max(24,freq*.54),now+dur);
+    f.type='lowpass';f.frequency.value=900;g.gain.setValueAtTime(0,now);g.gain.linearRampToValueAtTime(gain,now+.01);g.gain.exponentialRampToValueAtTime(.001,now+dur);
+    o.connect(f);f.connect(g);g.connect(masterGain);o.start(now);o.stop(now+dur+.03);
+  }
+  function playStarter(){resumeAudio();if(!audioReady||audioMuted)return;const now=audioCtx.currentTime;for(let k=0;k<7;k++)setTimeout(()=>playBurst(58+Math.random()*18,.08,.11,'sawtooth'),k*115);}
+  function playStopSound(){if(!audioReady||audioMuted)return;playBurst(70,.26,.13,'triangle')}
+  function playExplosionSound(){resumeAudio();if(!audioReady||audioMuted)return;playBurst(118,.045,.16,'square');setTimeout(()=>playBurst(54,.28,.30,'sawtooth'),28);setTimeout(()=>playBurst(34,.54,.24,'triangle'),110);setTimeout(()=>playBurst(82,.10,.14,'square'),160)}
+  function playFaultSound(){resumeAudio();if(!audioReady||audioMuted)return;for(let k=0;k<5;k++)setTimeout(()=>playBurst(170+k*28,.075,.09,'square'),k*140)}
+
+  $('modeReal').onclick=()=>{ghost=false;$('modeReal').classList.add('active');$('modeGhost').classList.remove('active')};
+  $('modeGhost').onclick=()=>{ghost=true;$('modeGhost').classList.add('active');$('modeReal').classList.remove('active')};
+  function resize(){const r=$('enginePanel').getBoundingClientRect();const dpr=Math.min(devicePixelRatio||1,2);const w=Math.max(560,Math.floor((r.width-20)*dpr));const h=Math.max(390,Math.floor(Math.min(560,r.width*.56)*dpr));engineCanvas.width=w;engineCanvas.height=h;engineCanvas.style.width=(w/dpr)+'px';engineCanvas.style.height=(h/dpr)+'px'}
+  window.addEventListener('resize',resize);resize();
+  function roundRect(c,x,y,w,h,r){r=Math.min(r,w/2,h/2);c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath()}
+  function grad(c,x1,y1,x2,y2,stops){const g=c.createLinearGradient(x1,y1,x2,y2);stops.forEach(s=>g.addColorStop(s[0],s[1]));return g}
+  function drawTach(){const w=tachCanvas.width,h=tachCanvas.height,cx=w/2,cy=h/2,R=118; tach.clearRect(0,0,w,h); tach.save(); tach.translate(cx,cy); const bg=tach.createRadialGradient(0,0,20,0,0,R); bg.addColorStop(0,'#151923');bg.addColorStop(.72,'#0b0d14');bg.addColorStop(1,'#222938');tach.fillStyle=bg;tach.beginPath();tach.arc(0,0,R,0,Math.PI*2);tach.fill();tach.strokeStyle='rgba(255,255,255,.16)';tach.lineWidth=2;tach.stroke(); const start=-220*Math.PI/180,end=45*Math.PI/180,span=end-start; for(let v=0;v<=8000;v+=100){const a=start+(v/8000)*span;const major=v%1000===0,mid=v%500===0; const r1=major?R-9:mid?R-15:R-21,r2=R-31; tach.strokeStyle=v>=RED?'#e83b46':v>=6000?'#f3a622':major?'#d9dee8':'#596377';tach.lineWidth=major?2.2:1;tach.beginPath();tach.moveTo(Math.cos(a)*r1,Math.sin(a)*r1);tach.lineTo(Math.cos(a)*r2,Math.sin(a)*r2);tach.stroke(); if(major){tach.fillStyle=v>=RED?'#ff6b55':'#b9c1d0';tach.font='800 12px Segoe UI, PingFang SC, Microsoft YaHei';tach.textAlign='center';tach.textBaseline='middle';tach.fillText(String(v/1000),Math.cos(a)*(R-48),Math.sin(a)*(R-48));}}
+    tach.strokeStyle='rgba(232,59,70,.68)';tach.lineWidth=6;tach.beginPath();tach.arc(0,0,R-20,start+(RED/8000)*span,end);tach.stroke();
+    const pa=start+(Math.min(rpm,8000)/8000)*span; tach.shadowColor='rgba(232,59,70,.75)';tach.shadowBlur=16;tach.strokeStyle='#ff3e4d';tach.lineWidth=3.5;tach.beginPath();tach.moveTo(-12*Math.cos(pa),-12*Math.sin(pa));tach.lineTo(Math.cos(pa)*(R-42),Math.sin(pa)*(R-42));tach.stroke();tach.shadowBlur=0;tach.fillStyle='#11151f';tach.beginPath();tach.arc(0,0,17,0,Math.PI*2);tach.fill();tach.strokeStyle='#8a93a5';tach.lineWidth=2;tach.stroke();tach.fillStyle='#f5f7fb';tach.font='900 20px Segoe UI, PingFang SC, Microsoft YaHei';tach.textAlign='center';tach.fillText(Math.round(rpm).toLocaleString(),0,58);tach.fillStyle='#737e92';tach.font='10px Segoe UI, PingFang SC, Microsoft YaHei';tach.fillText('转/分',0,75);tach.restore();}
+  function drawTemp(){const w=tempCanvas.width,h=tempCanvas.height;temp.clearRect(0,0,w,h);const x=28,y=64,bw=w-56,bh=26;temp.fillStyle='#111620';roundRect(temp,x,y,bw,bh,13);temp.fill();temp.strokeStyle='rgba(255,255,255,.13)';temp.stroke();const f=Math.max(0,Math.min(1,(tempC-20)/105));temp.fillStyle=grad(temp,x,y,x+bw,y,[[0,'#4aa3ff'],[.46,'#22c985'],[.76,'#f3a622'],[1,'#e83b46']]);roundRect(temp,x+3,y+3,(bw-6)*f,bh-6,10);temp.fill();for(let t=20;t<=120;t+=20){const tx=x+(t-20)/100*bw;temp.strokeStyle='#535d70';temp.beginPath();temp.moveTo(tx,y-8);temp.lineTo(tx,y-1);temp.stroke();temp.fillStyle='#8b96aa';temp.font='10px Segoe UI, PingFang SC, Microsoft YaHei';temp.textAlign='center';temp.fillText(t+'°',tx,y-14)} }
+  function torqueAt(r){if(r<800)return r/800*150;if(r<4200)return 150+(560-150)*(r-800)/3400;if(r<RED)return 560-(r-4200)/(RED-4200)*210;return Math.max(80,350-(r-RED)/400*260)}
+  function powerAt(r){return torqueAt(r)*r/7120}
+  function cylPos(i,w,h,s){const left=i<4;const j=i%4;const cx=w/2;const baseY=h*.71;const spread=88*s;const depth=(j-1.5)*52*s;const bankOffset=(left?-1:1)*(82*s+depth*.26);const x=cx+bankOffset;const y=baseY-depth;const tilt=(left?-1:1)*.48;return{x,y,tilt,left,j}}
+  function drawEngine(){
+    const w=engineCanvas.width,h=engineCanvas.height,s=Math.min(w/1080,h/600);
+    ctx.clearRect(0,0,w,h);
+    ctx.save();
+    const shake=(state===RUNNING?Math.min(7*s,(rpm/MAX)*6*s):0)*vibration;
+    ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
+    const cx=w/2,baseY=h*.73,topY=h*.19;
+    const bg=ctx.createRadialGradient(cx,h*.48,30,cx,h*.48,w*.62);
+    bg.addColorStop(0,'rgba(85,96,120,.18)');
+    bg.addColorStop(.45,'rgba(21,27,40,.20)');
+    bg.addColorStop(1,'rgba(0,0,0,.64)');
+    ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
+    ctx.strokeStyle='rgba(255,255,255,.028)';ctx.lineWidth=1;
+    for(let gx=0;gx<w;gx+=36*s){ctx.beginPath();ctx.moveTo(gx,0);ctx.lineTo(gx,h);ctx.stroke()}
+    for(let gy=0;gy<h;gy+=36*s){ctx.beginPath();ctx.moveTo(0,gy);ctx.lineTo(w,gy);ctx.stroke()}
+    const activeMap={};
+    for(const sp of sparks) activeMap[sp.i]=Math.max(activeMap[sp.i]||0,sp.life/sp.max);
+    const bolt=(x,y,r,glow=1)=>{ctx.fillStyle='rgba(228,236,246,.88)';ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();ctx.fillStyle=`rgba(90,102,120,${.95*glow})`;ctx.beginPath();ctx.arc(x,y,r*.42,0,Math.PI*2);ctx.fill();};
+    const metallic=(x1,y1,x2,y2,light=.58)=>grad(ctx,x1,y1,x2,y2,[[0,'#1a202b'],[.22,'#4b5568'],[light,'#bcc5d3'],[1,'#1a1f29']]);
+
+    // stage shadow / ground
+    const floor=ctx.createRadialGradient(cx,baseY+120*s,35,cx,baseY+120*s,400*s);
+    floor.addColorStop(0,'rgba(0,0,0,.46)');floor.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.fillStyle=floor;ctx.beginPath();ctx.ellipse(cx,baseY+132*s,404*s,68*s,0,0,Math.PI*2);ctx.fill();
+
+    // lower block and oil pan
+    ctx.fillStyle=metallic(cx-320*s,baseY-14*s,cx+320*s,baseY+138*s,.52);
+    roundRect(ctx,cx-312*s,baseY-18*s,624*s,126*s,32*s);ctx.fill();ctx.strokeStyle='rgba(224,232,241,.23)';ctx.lineWidth=2*s;ctx.stroke();
+    ctx.fillStyle='rgba(255,255,255,.04)';roundRect(ctx,cx-250*s,baseY-1*s,500*s,20*s,10*s);ctx.fill();
+    ctx.fillStyle=grad(ctx,cx-205*s,baseY+72*s,cx+205*s,baseY+152*s,[[0,'#121721'],[.5,'#4f596c'],[1,'#121721']]);
+    roundRect(ctx,cx-215*s,baseY+62*s,430*s,68*s,22*s);ctx.fill();ctx.strokeStyle='rgba(255,255,255,.12)';ctx.stroke();
+    for(let i=0;i<9;i++) bolt(cx-168*s+i*42*s,baseY+100*s,3.3*s,.9);
+
+    // main crank spine
+    ctx.fillStyle=metallic(cx-276*s,baseY+22*s,cx+276*s,baseY+22*s,.5);
+    roundRect(ctx,cx-274*s,baseY+24*s,548*s,17*s,8*s);ctx.fill();
+    ctx.strokeStyle='rgba(255,255,255,.08)';ctx.lineWidth=1.5*s;ctx.stroke();
+
+    // flywheel + harmonic balancer
+    const rot=angle*Math.PI/180;
+    ctx.save();ctx.translate(cx,baseY+32*s);ctx.rotate(rot);
+    ctx.fillStyle=metallic(-66*s,-66*s,66*s,66*s,.56);ctx.beginPath();ctx.arc(0,0,60*s,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle='rgba(223,230,239,.25)';ctx.lineWidth=2*s;ctx.stroke();
+    for(let k=0;k<6;k++){ctx.rotate(Math.PI/3);ctx.fillStyle='rgba(255,255,255,.12)';ctx.fillRect(14*s,-4*s,24*s,8*s);} 
+    ctx.strokeStyle='#ff6b55';ctx.lineWidth=3*s;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(54*s,0);ctx.stroke();
+    ctx.restore();
+
+    // front pulley cluster and belt
+    const pulleySpin=rot*1.35;
+    const pulleys=[
+      {x:cx-236*s,y:baseY+28*s,r:34*s},{x:cx+236*s,y:baseY+28*s,r:34*s},
+      {x:cx-178*s,y:baseY-12*s,r:20*s},{x:cx+178*s,y:baseY-14*s,r:18*s},
+      {x:cx,y:baseY-22*s,r:24*s}
+    ];
+    ctx.strokeStyle='rgba(8,10,16,.96)';ctx.lineWidth=8*s;ctx.beginPath();
+    ctx.moveTo(pulleys[0].x,pulleys[0].y-pulleys[0].r*.9);
+    ctx.bezierCurveTo(cx-220*s,baseY-82*s,cx+220*s,baseY-82*s,pulleys[1].x,pulleys[1].y-pulleys[1].r*.9);
+    ctx.lineTo(pulleys[1].x,pulleys[1].y+18*s);
+    ctx.bezierCurveTo(cx+110*s,baseY+78*s,cx-110*s,baseY+78*s,pulleys[0].x,pulleys[0].y+18*s);
+    ctx.closePath();ctx.stroke();
+    for(const pl of pulleys){ctx.save();ctx.translate(pl.x,pl.y);ctx.rotate(pulleySpin);ctx.fillStyle=metallic(-pl.r,-pl.r,pl.r,pl.r,.6);ctx.beginPath();ctx.arc(0,0,pl.r,0,Math.PI*2);ctx.fill();ctx.strokeStyle='rgba(229,235,243,.18)';ctx.lineWidth=1.6*s;ctx.stroke();for(let i=0;i<6;i++){ctx.rotate(Math.PI/3);ctx.fillStyle='rgba(255,255,255,.12)';ctx.fillRect(pl.r*.1,-1.5*s,pl.r*.62,3*s);}ctx.fillStyle='#151b26';ctx.beginPath();ctx.arc(0,0,pl.r*.28,0,Math.PI*2);ctx.fill();ctx.restore();}
+
+    // engine banks backbone
+    for(const side of [-1,1]){
+      ctx.save();
+      ctx.translate(cx+side*132*s,h*.40);
+      ctx.rotate(side*.36);
+      ctx.fillStyle=metallic(-152*s,-94*s,152*s,104*s,.56);
+      roundRect(ctx,-144*s,-88*s,288*s,188*s,20*s);ctx.fill();
+      ctx.strokeStyle='rgba(233,238,246,.18)';ctx.lineWidth=2*s;ctx.stroke();
+      ctx.fillStyle='rgba(255,255,255,.04)';roundRect(ctx,-116*s,-72*s,232*s,16*s,8*s);ctx.fill();
+      for(let i=0;i<4;i++){bolt(-116*s+i*78*s,-58*s,3.5*s);bolt(-116*s+i*78*s,64*s,3.5*s);}      
+      ctx.restore();
+    }
+
+    // exhaust headers behind cylinders
+    const cylData=[];for(let i=0;i<8;i++) cylData.push(cylPos(i,w,h,s));
+    for(let i=0;i<8;i++){
+      const p=cylData[i], dir=p.left?-1:1;
+      for(let r=0;r<2;r++){
+        const oy=(-12+r*10)*s;
+        ctx.strokeStyle=r===0?'rgba(255,143,62,.30)':'rgba(255,214,168,.16)';
+        ctx.lineWidth=(r===0?7:2)*s;ctx.lineCap='round';
+        ctx.beginPath();
+        ctx.moveTo(p.x+dir*42*s,p.y-18*s+oy);
+        ctx.bezierCurveTo(p.x+dir*86*s,p.y+8*s+oy,p.x+dir*152*s,baseY+4*s,p.x+dir*244*s,baseY+58*s);
+        ctx.stroke();
+      }
+    }
+
+    // intake manifold and runners
+    for(let i=0;i<8;i++){
+      const p=cylData[i]; const dir=p.left?-1:1;
+      ctx.strokeStyle='rgba(155,169,188,.32)';ctx.lineWidth=10*s;ctx.lineCap='round';
+      ctx.beginPath();
+      ctx.moveTo(cx+dir*32*s,topY+86*s);
+      ctx.bezierCurveTo(cx+dir*55*s,topY+112*s,p.x-dir*6*s,p.y-178*s,p.x,p.y-152*s);
+      ctx.stroke();
+      ctx.strokeStyle='rgba(242,246,250,.08)';ctx.lineWidth=3*s;ctx.beginPath();
+      ctx.moveTo(cx+dir*26*s,topY+86*s);ctx.bezierCurveTo(cx+dir*48*s,topY+105*s,p.x-dir*2*s,p.y-172*s,p.x,p.y-150*s);ctx.stroke();
+    }
+    ctx.fillStyle=metallic(cx-190*s,topY+26*s,cx+190*s,topY+110*s,.55);
+    roundRect(ctx,cx-186*s,topY+34*s,372*s,68*s,30*s);ctx.fill();ctx.strokeStyle='rgba(231,236,244,.2)';ctx.lineWidth=2*s;ctx.stroke();
+    ctx.fillStyle='rgba(255,255,255,.06)';roundRect(ctx,cx-126*s,topY+46*s,252*s,12*s,6*s);ctx.fill();
+    ctx.fillStyle='#0f141d';ctx.font=`900 ${36*s}px Segoe UI, PingFang SC, Microsoft YaHei`;ctx.textAlign='center';ctx.fillText('V8',cx,topY+80*s);
+    ctx.fillStyle='rgba(84,94,110,.85)';ctx.font=`700 ${11*s}px Segoe UI, PingFang SC, Microsoft YaHei`;ctx.fillText('双排进气总成',cx,topY+98*s);
+    ctx.fillStyle=metallic(cx+186*s,topY+44*s,cx+254*s,topY+92*s,.58);roundRect(ctx,cx+184*s,topY+48*s,54*s,40*s,10*s);ctx.fill();
+
+    // fuel rails
+    for(const side of [-1,1]){
+      const y=topY+116*s;ctx.strokeStyle='rgba(74,163,255,.38)';ctx.lineWidth=6*s;ctx.beginPath();ctx.moveTo(cx-132*s,y+(side<0?-4:4)*s);ctx.lineTo(cx+132*s,y+(side<0?-4:4)*s);ctx.stroke();
+      for(let i=0;i<4;i++){const x=cx-112*s+i*74*s;ctx.strokeStyle='rgba(120,197,255,.26)';ctx.lineWidth=2*s;ctx.beginPath();ctx.moveTo(x,y+(side<0?-4:4)*s);ctx.lineTo(x+side*24*s,y+24*s);ctx.stroke();}
+    }
+
+    // cylinders, pistons and rods
+    for(let i=0;i<8;i++){
+      const p=cylData[i];
+      const phase=(angle*Math.PI/180)+(firingOrder.indexOf(i)*Math.PI/4);
+      const travel=(Math.sin(phase)+1)/2;
+      const pistonY=p.y-96*s+travel*88*s;
+      const active=activeMap[i]||0;
+
+      // cylinder shell
+      ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.tilt);
+      ctx.fillStyle=metallic(-40*s,-134*s,40*s,70*s,.58);roundRect(ctx,-38*s,-132*s,76*s,164*s,12*s);ctx.fill();ctx.strokeStyle='rgba(239,243,249,.18)';ctx.lineWidth=1.5*s;ctx.stroke();
+      ctx.fillStyle='rgba(11,15,22,'+(ghost?.34:.76)+')';roundRect(ctx,-28*s,-118*s,56*s,136*s,9*s);ctx.fill();
+      // chamber and deck
+      ctx.fillStyle=grad(ctx,-30*s,-142*s,30*s,-112*s,[[0,'#1a202c'],[.5,'#9ea7b7'],[1,'#222936']]);roundRect(ctx,-32*s,-146*s,64*s,18*s,8*s);ctx.fill();
+      ctx.fillStyle=`rgba(255,148,44,${.10+active*.34})`;ctx.beginPath();ctx.ellipse(0,-102*s,17*s,10*s,0,0,Math.PI*2);ctx.fill();
+      // valve cover detail
+      ctx.fillStyle='rgba(255,255,255,.05)';roundRect(ctx,-20*s,-126*s,40*s,10*s,4*s);ctx.fill();
+      bolt(-24*s,-138*s,2.6*s,.8);bolt(24*s,-138*s,2.6*s,.8);
+      ctx.restore();
+
+      // piston body
+      ctx.save();ctx.translate(p.x,pistonY);ctx.rotate(p.tilt);
+      ctx.fillStyle=grad(ctx,-31*s,-14*s,31*s,18*s,[[0,'#9ea9ba'],[.34,'#edf1f6'],[1,'#636d7c']]);roundRect(ctx,-30*s,-16*s,60*s,32*s,8*s);ctx.fill();
+      ctx.strokeStyle='#5a6577';ctx.lineWidth=1.3*s;ctx.beginPath();ctx.moveTo(-24*s,-5*s);ctx.lineTo(24*s,-5*s);ctx.moveTo(-24*s,4*s);ctx.lineTo(24*s,4*s);ctx.stroke();
+      ctx.fillStyle='rgba(255,255,255,.12)';roundRect(ctx,-23*s,-11*s,46*s,7*s,3*s);ctx.fill();
+      ctx.restore();
+
+      // rod and journal
+      const crankX=cx+(i-3.5)*30*s+Math.cos(phase-Math.PI/2)*42*s;
+      const crankY=baseY+31*s+Math.sin(phase-Math.PI/2)*28*s;
+      ctx.strokeStyle=grad(ctx,p.x,pistonY,crankX,crankY,[[0,'#b8c1cf'],[.5,'#5d6779'],[1,'#d1d8e1']]);ctx.lineWidth=5.5*s;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(p.x,pistonY+12*s);ctx.lineTo(crankX,crankY);ctx.stroke();
+      ctx.fillStyle='#c7cfdb';ctx.beginPath();ctx.arc(crankX,crankY,6*s,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle='#717c8d';ctx.beginPath();ctx.arc(crankX,crankY,2.4*s,0,Math.PI*2);ctx.fill();
+
+      // spark plug, injector and label
+      ctx.strokeStyle='rgba(205,214,229,.38)';ctx.lineWidth=1.2*s;ctx.beginPath();ctx.moveTo(p.x,p.y-146*s);ctx.lineTo(p.x+(p.left?-30:30)*s,p.y-178*s);ctx.stroke();
+      ctx.fillStyle='#eef3f9';ctx.beginPath();ctx.arc(p.x,p.y-146*s,5*s,0,Math.PI*2);ctx.fill();
+      ctx.strokeStyle='rgba(74,163,255,.26)';ctx.beginPath();ctx.moveTo(p.x+(p.left?-14:14)*s,p.y-126*s);ctx.lineTo(p.x+(p.left?-34:34)*s,p.y-152*s);ctx.stroke();
+      ctx.fillStyle=active>0?'#ffd495':'#7d879a';ctx.font=`800 ${10*s}px Segoe UI, PingFang SC, Microsoft YaHei`;ctx.textAlign='center';ctx.fillText(bankName[i],p.x,p.y+56*s);
+    }
+
+    // valve covers over banks
+    for(const side of [-1,1]){
+      ctx.save();ctx.translate(cx+side*142*s,h*.37);ctx.rotate(side*.37);
+      ctx.fillStyle=metallic(-124*s,-76*s,124*s,-18*s,.58);roundRect(ctx,-124*s,-76*s,248*s,52*s,16*s);ctx.fill();ctx.strokeStyle='rgba(255,255,255,.20)';ctx.lineWidth=2*s;ctx.stroke();
+      ctx.fillStyle='rgba(17,23,33,.88)';ctx.font=`900 ${20*s}px Segoe UI, PingFang SC, Microsoft YaHei`;ctx.textAlign='center';ctx.fillText(side<0?'左缸列':'右缸列',0,-42*s);
+      for(let i=0;i<4;i++) bolt(-92*s+i*60*s,-56*s,3.2*s,.9);
+      ctx.restore();
+    }
+
+    // sparks and combustion flashes
+    for(const sp of sparks){const p=cylData[sp.i];if(!p)continue;const a=sp.life/sp.max;const r=44*s*a;const g=ctx.createRadialGradient(p.x,p.y-86*s,0,p.x,p.y-86*s,r);g.addColorStop(0,`rgba(255,255,230,${a})`);g.addColorStop(.2,`rgba(255,205,64,${a*.88})`);g.addColorStop(.62,`rgba(238,74,42,${a*.42})`);g.addColorStop(1,'rgba(238,74,42,0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(p.x,p.y-86*s,r,0,Math.PI*2);ctx.fill();ctx.strokeStyle=`rgba(255,246,196,${a})`;ctx.lineWidth=2*s;for(let k=0;k<3;k++){ctx.beginPath();ctx.moveTo(p.x,p.y-132*s);ctx.lineTo(p.x+(Math.random()-.5)*22*s,p.y-102*s+Math.random()*22*s);ctx.stroke();}}
+
+    // exhaust / smoke particles
+    for(const pf of puffs){ctx.fillStyle=`rgba(${pf.hot?255:140},${pf.hot?122:144},${pf.hot?46:152},${pf.alpha})`;ctx.beginPath();ctx.arc(pf.x,pf.y,pf.size,0,Math.PI*2);ctx.fill();}
+
+    // technical labels
+    ctx.fillStyle='rgba(198,208,223,.92)';ctx.font=`800 ${11*s}px Segoe UI, PingFang SC, Microsoft YaHei`;ctx.textAlign='left';ctx.fillText('90° V8 十字曲轴',26*s,34*s);ctx.fillText('八缸燃烧顺序：1-5-4-8-6-3-7-2',26*s,52*s);
+    ctx.fillStyle='rgba(119,130,148,.88)';ctx.fillText('剖面展示：进气总成 / 缸体 / 活塞连杆 / 曲轴 / 排气歧管',26*s,70*s);
+    ctx.textAlign='right';ctx.fillStyle='rgba(87,100,120,.88)';ctx.fillText(`工作模式：${ghost?'透视线框':'真实剖面'}`,w-26*s,34*s);ctx.fillText(`当前转速：${Math.round(rpm).toLocaleString()} 转/分`,w-26*s,52*s);
+
+    if(rpm>RED){ctx.fillStyle=`rgba(232,59,70,${0.11+Math.sin(performance.now()/70)*.07})`;ctx.fillRect(0,0,w,h);ctx.fillStyle='#ff6b55';ctx.font=`900 ${22*s}px Segoe UI, PingFang SC, Microsoft YaHei`;ctx.textAlign='right';ctx.fillText('红线警告',w-28*s,42*s)}
+    drawEventOverlays(w,h,s);
+    ctx.restore();
+  }
+  function drawEventOverlays(w,h,s){
+    const cx=w/2,cy=h*.48;
+    if(explosionT>0){
+      const t=explosionT,life=2.35,p=1-Math.max(0,t)/life;
+      const cylIndex=blownCylinder<0?3:blownCylinder;
+      const hit=cylPos(cylIndex,w,h,s);
+      const ox=hit.x+(hit.left?-22:22)*s, oy=hit.y-96*s;
+      const flash=Math.max(0,Math.min(1,p*4));
+      ctx.save();
+      ctx.globalCompositeOperation='lighter';
+      ctx.fillStyle=`rgba(255,228,175,${.20*flash})`;ctx.fillRect(0,0,w,h);
+      const burst=ctx.createRadialGradient(ox,oy,0,ox,oy,(70+220*(1-p))*s);
+      burst.addColorStop(0,`rgba(255,250,230,${.96*(1-p*.15)})`);
+      burst.addColorStop(.14,`rgba(255,188,66,${.82*(1-p*.25)})`);
+      burst.addColorStop(.42,`rgba(255,96,28,${.60*(1-p*.35)})`);
+      burst.addColorStop(1,'rgba(70,74,84,0)');
+      ctx.fillStyle=burst;ctx.beginPath();ctx.arc(ox,oy,(70+220*(1-p))*s,0,Math.PI*2);ctx.fill();
+      const jetLen=(95+160*(1-p))*s;
+      ctx.strokeStyle=`rgba(255,176,58,${.78*(1-p*.2)})`;ctx.lineWidth=11*s;ctx.lineCap='round';
+      ctx.beginPath();ctx.moveTo(ox,oy);ctx.lineTo(ox+(hit.left?-1:1)*jetLen*.88,oy-jetLen*.20);ctx.stroke();
+      ctx.strokeStyle=`rgba(255,233,170,${.95*(1-p*.28)})`;ctx.lineWidth=4*s;ctx.beginPath();ctx.moveTo(ox,oy);ctx.lineTo(ox+(hit.left?-1:1)*jetLen*.55,oy-jetLen*.10);ctx.stroke();
+      for(let c=0;c<5;c++){
+        const crackX=ox+(hit.left?-1:1)*(8+c*10)*s;
+        ctx.strokeStyle=`rgba(255,88,72,${.62*(1-p*.4)})`;ctx.lineWidth=1.8*s;
+        ctx.beginPath();ctx.moveTo(crackX,oy+8*s);ctx.lineTo(crackX+(hit.left?-1:1)*(10+Math.random()*12)*s,oy+(18+c*8)*s);ctx.lineTo(crackX+(hit.left?-1:1)*(4+Math.random()*18)*s,oy+(34+c*10)*s);ctx.stroke();
+      }
+      const smoke=ctx.createRadialGradient(ox,oy-18*s,8*s,ox,oy-18*s,(85+140*p)*s);
+      smoke.addColorStop(0,`rgba(90,94,103,${.34+.18*p})`);smoke.addColorStop(.5,`rgba(74,78,88,${.18+.12*p})`);smoke.addColorStop(1,'rgba(70,74,84,0)');
+      ctx.fillStyle=smoke;ctx.beginPath();ctx.ellipse(ox,oy-24*s,74*s,44*s,0,0,Math.PI*2);ctx.fill();
+      for(const m of explosionParticles){
+        const age=life-t,px=ox+m.vx*age*s,py=oy+m.vy*age*s+m.gravity*age*age*s;
+        if(m.shard){
+          ctx.save();ctx.translate(px,py);ctx.rotate((age*8)+(m.vx>0?1:-1));ctx.fillStyle=m.hot?`rgba(255,186,68,${1-p})`:`rgba(150,158,170,${.82-p*.55})`;ctx.fillRect(-m.size*s*.9,-m.size*s*.35,m.size*s*1.8,m.size*s*.7);ctx.restore();
+        }else{
+          ctx.fillStyle=m.hot?`rgba(255,180,62,${1-p})`:`rgba(105,113,126,${.74-p*.45})`;ctx.beginPath();ctx.arc(px,py,m.size*s*(.8+age*.38),0,Math.PI*2);ctx.fill();
+        }
+      }
+      ctx.globalCompositeOperation='source-over';
+      ctx.fillStyle=`rgba(5,6,10,${.16*p})`;ctx.fillRect(0,0,w,h);
+      const boxW=Math.min(430*s,w-50*s),boxH=118*s;ctx.fillStyle='rgba(10,12,18,.78)';roundRect(ctx,w/2-boxW/2,26*s,boxW,boxH,18*s);ctx.fill();ctx.strokeStyle='rgba(255,105,82,.35)';ctx.stroke();
+      ctx.fillStyle='#ffd7b5';ctx.font=`900 ${24*s}px Segoe UI, PingFang SC, Microsoft YaHei`;ctx.textAlign='center';ctx.fillText('发动机爆缸',w/2,62*s);
+      ctx.fillStyle='#dbe2ef';ctx.font=`700 ${12*s}px Segoe UI, PingFang SC, Microsoft YaHei`;ctx.fillText(`${bankName[cylIndex]} 缸燃烧压力失控，缸体已破裂`,w/2,92*s);
+      ctx.fillStyle='#8f99ab';ctx.font=`650 ${10*s}px Segoe UI, PingFang SC, Microsoft YaHei`;ctx.fillText('表现：火焰喷射、金属碎片、机油烟雾、瞬间熄火',w/2,116*s);
+      ctx.restore();
+    }
+    if(faultT>0){
+      const blink=Math.sin(performance.now()/55)>0;
+      ctx.save();
+      ctx.fillStyle=`rgba(232,59,70,${blink?.11:.035})`;ctx.fillRect(0,0,w,h);
+      ctx.strokeStyle=`rgba(255,74,88,${blink?.72:.28})`;ctx.lineWidth=2*s;ctx.setLineDash([10*s,8*s]);roundRect(ctx,18*s,18*s,w-36*s,h-36*s,20*s);ctx.stroke();ctx.setLineDash([]);
+      const boxW=Math.min(420*s,w-48*s),boxH=116*s;ctx.fillStyle='rgba(10,12,18,.82)';roundRect(ctx,w/2-boxW/2,34*s,boxW,boxH,18*s);ctx.fill();ctx.strokeStyle='rgba(255,92,92,.45)';ctx.stroke();
+      ctx.fillStyle=blink?'#ff5b61':'#9aa4b7';ctx.font=`900 ${24*s}px Segoe UI, PingFang SC, Microsoft YaHei`;ctx.textAlign='center';ctx.fillText('发动机故障',w/2,72*s);
+      ctx.fillStyle='#cbd3e2';ctx.font=`700 ${12*s}px Segoe UI, PingFang SC, Microsoft YaHei`;ctx.fillText('检测到爆震、失火与油压波动',w/2,98*s);
+      ctx.fillStyle='#7d879a';ctx.font=`650 ${10*s}px Segoe UI, PingFang SC, Microsoft YaHei`;ctx.fillText(`故障码：P030${faultPhase%8} · P0521 · P0172`,w/2,122*s);
+      for(let i=0;i<5;i++){const x=(60+i*95+(performance.now()/8)%90)*s%w;ctx.strokeStyle=`rgba(74,163,255,${.14+i*.025})`;ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x+80*s,h);ctx.stroke()}
+      ctx.restore();
+    }
+  }
+  function setStatus(txt,cls){statusText.textContent=txt;statusText.className='status-text '+(cls||'');statusDot.className='dot '+(cls||'')}
+  function triggerSpark(cyl){sparks.push({i:cyl,life:.19,max:.19});fireTotal++;if(state===RUNNING)playBurst(92+Math.random()*46,.045,.045+(throttlePos/100)*.055,'square');const p=cylPos(cyl,engineCanvas.width,engineCanvas.height,Math.min(engineCanvas.width/1050,engineCanvas.height/560));puffs.push({x:p.x+(p.left?-180:180)*Math.min(engineCanvas.width/1050,engineCanvas.height/560),y:p.y+60*Math.min(engineCanvas.width/1050,engineCanvas.height/560),alpha:.82,size:8*Math.min(engineCanvas.width/1050,engineCanvas.height/560),hot:true})}
+  function update(dt){if(state===STARTING){startT+=dt;if(startT<.55){targetRPM=190+Math.sin(startT*20)*45}else if(startT<1.25){targetRPM=260+(startT-.55)/.7*(IDLE+280);if(Math.random()<.42)triggerSpark(Math.floor(Math.random()*8))}else{state=RUNNING;setStatus('运行中','running');btnStart.disabled=true;btnStop.disabled=false;startT=0}}
+    else if(state===RUNNING){targetRPM=IDLE+(throttlePos/100)*(MAX-IDLE);if(throttlePos<3)targetRPM=IDLE}
+    else if(state===STOPPING){stopT+=dt;targetRPM=Math.max(0,rpm-1700*dt);if(rpm<24&&stopT>1.2){state=OFF;targetRPM=0;rpm=0;angle=0;oil=0;fireTotal=0;sparks=[];puffs=[];btnStart.disabled=false;btnStop.disabled=true;if(explosionT<=0&&faultT<=0)setStatus('待机中','');stopT=0}}
+    else targetRPM=0;
+    if(explosionT>0){explosionT-=dt;vibration=Math.max(vibration,.9);if(Math.random()<.7)triggerSpark(Math.floor(Math.random()*8));if(explosionT<=0){explosionT=0;explosionParticles=[];blownCylinder=-1;if(state===OFF)setStatus('待机中','')}}
+    if(faultT>0){faultT-=dt;faultPhase=(faultPhase+1)%8;vibration=Math.max(vibration,.55);oil=Math.max(0,oil+(Math.random()-.62)*.18);if(Math.random()<.22)triggerSpark(firingOrder[Math.floor(Math.random()*8)]);if(faultT<=0){faultT=0;setStatus(state===RUNNING?'运行中':state===OFF?'待机中':'停机中',state===RUNNING?'running':'')}}
+    const smooth=state===STOPPING?7:state===STARTING?5:10+(throttlePos/100)*7;rpm+=(targetRPM-rpm)*Math.min(1,smooth*dt);if(rpm>.5){const prev=angle;angle=(angle+rpm*6*dt)%720;const prevStep=Math.floor(prev/90),step=Math.floor(angle/90);if(state===RUNNING&&step!==prevStep){triggerSpark(firingOrder[step%8])}}
+    const targetOil=state===RUNNING?.8+(rpm/MAX)*5.8:state===STARTING?1.3:0;oil+=(targetOil-oil)*Math.min(1,3*dt);if(state===RUNNING){const heat=(rpm/MAX)*8.8+(throttlePos/100)*3.2;const cool=(tempC-25)*.035;tempC+=(heat-cool)*dt}else if(state===STARTING)tempC+=1.6*dt;else tempC+=(25-tempC)*Math.min(1,.018*dt);tempC=Math.max(25,Math.min(126,tempC));
+    vibration+=(Math.random()*(rpm/MAX)-vibration)*Math.min(1,8*dt);sparks=sparks.filter(s=>{s.life-=dt;return s.life>0});puffs=puffs.filter(p=>{p.alpha-=dt*(p.hot?2.5:1.15);p.size+=dt*(p.hot?42:26);p.y-=dt*28;return p.alpha>0});if(state===RUNNING&&Math.random()<rpm/9000){const side=Math.random()<.5?-1:1;puffs.push({x:engineCanvas.width/2+side*(330+Math.random()*35)*Math.min(engineCanvas.width/1050,engineCanvas.height/560),y:engineCanvas.height*.78+Math.random()*20,alpha:.18+Math.random()*.18,size:16*Math.min(engineCanvas.width/1050,engineCanvas.height/560),hot:false})}}
+  function renderUI(){drawTach();drawTemp();drawEngine();$('rpmDisplay').textContent=Math.round(rpm).toLocaleString();$('tempDisplay').textContent=Math.round(tempC)+'°C';const hp=powerAt(rpm),tq=torqueAt(rpm);$('powerVal').textContent=Math.round(hp).toLocaleString();$('torqueVal').textContent=Math.round(tq).toLocaleString();$('powerBar').style.width=Math.min(100,hp/600*100)+'%';$('torqueBar').style.width=Math.min(100,tq/590*100)+'%';$('oilVal').textContent=oil.toFixed(1)+' 巴';$('throttleVal').textContent=throttlePos+'%';$('afrVal').textContent=(state===RUNNING?(14.7-(throttlePos/100)*2.2+(Math.random()-.5)*.12):14.7).toFixed(1);$('boostVal').textContent=(state===RUNNING?Math.max(0,(throttlePos-35)/65*8.5):0).toFixed(1)+' 磅/英寸²';$('crankAngle').textContent=Math.round(angle%360)+'°';$('fireCount').textContent=fireTotal.toLocaleString();$('throttlePercent').textContent=throttlePos+'%';const danger=rpm>RED,warn=rpm>6000;['powerVal','torqueVal'].forEach(id=>{$(id).className='spec-value '+(danger?'danger':warn?'warn':'')});$('rpmDisplay').style.color=danger?'#e83b46':warn?'#f3a622':'#f4f7fb';$('tempDisplay').style.color=tempC>110?'#e83b46':tempC>96?'#f3a622':'#f4f7fb'}
+  function loop(t){const dt=Math.min(.08,(t-last)/1000);last=t;update(dt);updateAudio(dt);renderUI();requestAnimationFrame(loop)}
+  function triggerExplosionEvent(){
+    playExplosionSound();explosionT=2.35;faultT=0;setStatus('爆缸中...','');
+    blownCylinder=Math.floor(Math.random()*8);
+    state=STOPPING;stopT=0;targetRPM=0;rpm=Math.max(rpm,Math.max(2200,IDLE))*0.78;btnStart.disabled=true;btnStop.disabled=true;slider.value=0;throttlePos=0;
+    const count=64;explosionParticles=[];for(let i=0;i<count;i++){
+      const side=blownCylinder<4?-1:1;
+      const upward=Math.random()*1.2+0.35;
+      const lateral=(Math.random()*2-1)*0.75;
+      const spd=70+Math.random()*230;
+      explosionParticles.push({vx:(side*(110+Math.random()*170)+lateral*60),vy:-(upward*spd),gravity:95+Math.random()*130,size:2+Math.random()*7,hot:Math.random()<.62,shard:Math.random()<.45});
+    }
+    for(let i=0;i<8;i++)triggerSpark(i);
+    for(let i=0;i<5;i++)setTimeout(()=>triggerSpark(blownCylinder),70*i);
+  }
+  function triggerFaultEvent(){
+    playFaultSound();faultT=3.6;explosionT=0;explosionParticles=[];setStatus('故障模拟','');
+    if(state===OFF){rpm=620;targetRPM=760;oil=.7}else if(state===RUNNING){targetRPM=Math.max(IDLE,rpm*.62)}
+  }
+  btnStart.onclick=()=>{if(state!==OFF)return;playStarter();state=STARTING;startT=0;rpm=0;angle=0;fireTotal=0;sparks=[];puffs=[];btnStart.disabled=true;btnStop.disabled=true;throttlePos=Math.max(5,parseInt(slider.value,10));slider.value=throttlePos;setStatus('启动中...','starting')};
+  btnStop.onclick=()=>{if(state===OFF)return;playStopSound();state=STOPPING;stopT=0;btnStart.disabled=true;btnStop.disabled=true;slider.value=0;throttlePos=0;setStatus('停机中...','')};
+  btnExplosion.onclick=()=>triggerExplosionEvent();
+  btnFault.onclick=()=>triggerFaultEvent();
+  slider.oninput=()=>{throttlePos=parseInt(slider.value,10);$('throttlePercent').textContent=throttlePos+'%'};
+  btnAudio.onclick=()=>{resumeAudio();audioMuted=!audioMuted;setAudioButton();};
+  volumeSlider.oninput=()=>{volumePercent.textContent=volumeSlider.value+'%';if(audioReady&&!audioMuted)masterGain.gain.setTargetAtTime(parseInt(volumeSlider.value,10)/100*.72,audioCtx.currentTime,.04)};
+  setAudioButton();
+  document.addEventListener('keydown',e=>{if(e.key.toLowerCase()==='s'&&state===OFF)btnStart.click();if(e.key.toLowerCase()==='x'&&state!==OFF)btnStop.click();if(e.key.toLowerCase()==='b')btnExplosion.click();if(e.key.toLowerCase()==='f')btnFault.click();if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();throttlePos=Math.max(0,Math.min(100,throttlePos+(e.key==='ArrowUp'?8:-8)));slider.value=throttlePos;slider.oninput();}});
+  renderUI();requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
